@@ -4,9 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
-
-	"github.com/gorilla/mux"
 
 	taskdomain "example.com/taskservice/internal/domain/task"
 	taskusecase "example.com/taskservice/internal/usecase/task"
@@ -41,7 +38,7 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) GetByID(w http.ResponseWriter, r *http.Request) {
-	id, err := getIDFromRequest(r)
+	id, err := parsePathID(r, "id")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -57,7 +54,7 @@ func (h *TaskHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
-	id, err := getIDFromRequest(r)
+	id, err := parsePathID(r, "id")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -83,7 +80,7 @@ func (h *TaskHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	id, err := getIDFromRequest(r)
+	id, err := parsePathID(r, "id")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
@@ -110,24 +107,6 @@ func (h *TaskHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, response)
-}
-
-func getIDFromRequest(r *http.Request) (int64, error) {
-	rawID := mux.Vars(r)["id"]
-	if rawID == "" {
-		return 0, errors.New("missing task id")
-	}
-
-	id, err := strconv.ParseInt(rawID, 10, 64)
-	if err != nil {
-		return 0, errors.New("invalid task id")
-	}
-
-	if id <= 0 {
-		return 0, errors.New("invalid task id")
-	}
-
-	return id, nil
 }
 
 func decodeJSON(r *http.Request, dst any) error {

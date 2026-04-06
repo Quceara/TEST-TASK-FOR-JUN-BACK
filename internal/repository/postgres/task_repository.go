@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,9 +22,9 @@ func New(pool *pgxpool.Pool) *Repository {
 
 func (r *Repository) Create(ctx context.Context, task *taskdomain.Task) (*taskdomain.Task, error) {
 	const query = `
-		INSERT INTO tasks (title, description, status, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, title, description, status, created_at, updated_at
+		INSERT INTO tasks (title, description, status, created_at, updated_at, schedule_id, planned_for_date)
+		VALUES ($1, $2, $3, $4, $5, NULL, NULL)
+		RETURNING id, title, description, status, schedule_id, planned_for_date, created_at, updated_at
 	`
 
 	row := r.pool.QueryRow(ctx, query, task.Title, task.Description, task.Status, task.CreatedAt, task.UpdatedAt)
@@ -34,9 +36,50 @@ func (r *Repository) Create(ctx context.Context, task *taskdomain.Task) (*taskdo
 	return created, nil
 }
 
+func (r *Repository) CreateWithSchedule(
+	ctx context.Context,
+	task *taskdomain.Task,
+	scheduleID int64,
+	plannedForDate time.Time,
+) (*taskdomain.Task, error) {
+	d := normalizeDate(plannedForDate)
+
+	const query = `
+		INSERT INTO tasks (title, description, status, created_at, updated_at, schedule_id, planned_for_date)
+		VALUES ($1, $2, $3, $4, $5, $6, $7::date)
+		RETURNING id, title, description, status, schedule_id, planned_for_date, created_at, updated_at
+	`
+
+	row := r.pool.QueryRow(ctx, query,
+		task.Title, task.Description, task.Status, task.CreatedAt, task.UpdatedAt, scheduleID, d,
+	)
+
+	created, err := scanTask(row)
+	if err != nil {
+		return nil, err
+	}
+
+	return created, nil
+}
+
+func (r *Repository) ExistsForScheduleAndDate(ctx context.Context, scheduleID int64, plannedForDate time.Time) (bool, error) {
+	d := normalizeDate(plannedForDate)
+
+	const query = `
+		SELECT EXISTS(SELECT 1 FROM tasks WHERE schedule_id = $1 AND planned_for_date = $2::date)
+	`
+
+	var exists bool
+	if err := r.pool.QueryRow(ctx, query, scheduleID, d).Scan(&exists); err != nil {
+		return false, err
+	}
+
+	return exists, nil
+}
+
 func (r *Repository) GetByID(ctx context.Context, id int64) (*taskdomain.Task, error) {
 	const query = `
-		SELECT id, title, description, status, created_at, updated_at
+		SELECT id, title, description, status, schedule_id, planned_for_date, created_at, updated_at
 		FROM tasks
 		WHERE id = $1
 	`
@@ -62,7 +105,7 @@ func (r *Repository) Update(ctx context.Context, task *taskdomain.Task) (*taskdo
 			status = $3,
 			updated_at = $4
 		WHERE id = $5
-		RETURNING id, title, description, status, created_at, updated_at
+		RETURNING id, title, description, status, schedule_id, planned_for_date, created_at, updated_at
 	`
 
 	row := r.pool.QueryRow(ctx, query, task.Title, task.Description, task.Status, task.UpdatedAt, task.ID)
@@ -95,7 +138,7 @@ func (r *Repository) Delete(ctx context.Context, id int64) error {
 
 func (r *Repository) List(ctx context.Context) ([]taskdomain.Task, error) {
 	const query = `
-		SELECT id, title, description, status, created_at, updated_at
+		SELECT id, title, description, status, schedule_id, planned_for_date, created_at, updated_at
 		FROM tasks
 		ORDER BY id DESC
 	`
@@ -129,8 +172,10 @@ type taskScanner interface {
 
 func scanTask(scanner taskScanner) (*taskdomain.Task, error) {
 	var (
-		task   taskdomain.Task
-		status string
+		task    taskdomain.Task
+		status  string
+		sid     sql.NullInt64
+		planned sql.NullTime
 	)
 
 	if err := scanner.Scan(
@@ -138,6 +183,8 @@ func scanTask(scanner taskScanner) (*taskdomain.Task, error) {
 		&task.Title,
 		&task.Description,
 		&status,
+		&sid,
+		&planned,
 		&task.CreatedAt,
 		&task.UpdatedAt,
 	); err != nil {
@@ -145,6 +192,15 @@ func scanTask(scanner taskScanner) (*taskdomain.Task, error) {
 	}
 
 	task.Status = taskdomain.Status(status)
+	if sid.Valid {
+		v := sid.Int64
+		task.ScheduleID = &v
+	}
+
+	if planned.Valid {
+		t := normalizeDate(planned.Time)
+		task.PlannedForDate = &t
+	}
 
 	return &task, nil
 }

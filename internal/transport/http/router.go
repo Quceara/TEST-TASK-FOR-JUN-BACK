@@ -9,7 +9,11 @@ import (
 	httphandlers "example.com/taskservice/internal/transport/http/handlers"
 )
 
-func NewRouter(taskHandler *httphandlers.TaskHandler, docsHandler *swaggerdocs.Handler) *mux.Router {
+func NewRouter(
+	taskHandler *httphandlers.TaskHandler,
+	scheduleHandler *httphandlers.ScheduleHandler,
+	docsHandler *swaggerdocs.Handler,
+) *mux.Router {
 	router := mux.NewRouter().StrictSlash(true)
 
 	router.HandleFunc("/swagger/openapi.json", docsHandler.ServeSpec).Methods(http.MethodGet)
@@ -23,6 +27,13 @@ func NewRouter(taskHandler *httphandlers.TaskHandler, docsHandler *swaggerdocs.H
 	api.HandleFunc("/tasks/{id:[0-9]+}", taskHandler.GetByID).Methods(http.MethodGet)
 	api.HandleFunc("/tasks/{id:[0-9]+}", taskHandler.Update).Methods(http.MethodPut)
 	api.HandleFunc("/tasks/{id:[0-9]+}", taskHandler.Delete).Methods(http.MethodDelete)
+
+	api.HandleFunc("/schedules/generate-tasks", scheduleHandler.GenerateTasksForDate).Methods(http.MethodPost)
+	api.HandleFunc("/schedules", scheduleHandler.Create).Methods(http.MethodPost)
+	api.HandleFunc("/schedules", scheduleHandler.List).Methods(http.MethodGet)
+	api.HandleFunc("/schedules/{id:[0-9]+}", scheduleHandler.GetByID).Methods(http.MethodGet)
+	api.HandleFunc("/schedules/{id:[0-9]+}", scheduleHandler.Update).Methods(http.MethodPut)
+	api.HandleFunc("/schedules/{id:[0-9]+}", scheduleHandler.Delete).Methods(http.MethodDelete)
 
 	return router
 }

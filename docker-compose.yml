@@ -15,6 +15,10 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./migrations/0001_create_tasks.up.sql:/docker-entrypoint-initdb.d/001_create_tasks.sql:ro
+      - ./migrations/0002_create_tasks_rules.up.sql:/docker-entrypoint-initdb.d/002_create_tasks_rules.sql:ro
+      - ./migrations/0003_create_tasks_date.up.sql:/docker-entrypoint-initdb.d/003_create_tasks_date.sql:ro
+      - ./migrations/0004_alter_tasks_schedule.up.sql:/docker-entrypoint-initdb.d/004_alter_tasks_schedule.sql:ro
+      - ./migrations/0005_tasks_schedule_planned_unique.up.sql:/docker-entrypoint-initdb.d/005_tasks_schedule_planned_unique.sql:ro
 
   app:
     build:
@@ -27,6 +31,24 @@ services:
       - "8080:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/v1/tasks || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  scheduler:
+    build:
+      context: ./deploy/scheduler
+      dockerfile: Dockerfile
+    environment:
+      APP_URL: http://app:8080
+      CRON_SCHEDULE: ${CRON_SCHEDULE:-0 0 * * *}
+      RUN_ON_START: ${RUN_ON_START:-true}
+    depends_on:
+      app:
         condition: service_healthy
 
 volumes:

@@ -14,6 +14,10 @@
     {
       "name": "Tasks",
       "description": "Operations with tasks"
+    },
+    {
+      "name": "Schedules",
+      "description": "Periodic task rules and generation"
     }
   ],
   "paths": {
@@ -131,6 +135,149 @@
           "404": { "$ref": "#/components/responses/NotFound" }
         }
       }
+    },
+    "/api/v1/schedules": {
+      "get": {
+        "tags": ["Schedules"],
+        "summary": "List schedules",
+        "responses": {
+          "200": {
+            "description": "Schedule list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Schedule" }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Schedules"],
+        "summary": "Create schedule",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateScheduleRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created schedule",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Schedule" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/api/v1/schedules/generate-tasks": {
+      "post": {
+        "tags": ["Schedules"],
+        "summary": "Generate tasks from schedules for a calendar date",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/GenerateTasksRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created tasks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": { "$ref": "#/components/schemas/Task" }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" }
+        }
+      }
+    },
+    "/api/v1/schedules/{id}": {
+      "get": {
+        "tags": ["Schedules"],
+        "summary": "Get schedule by ID",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Schedule",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Schedule" }
+              }
+            }
+          },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "put": {
+        "tags": ["Schedules"],
+        "summary": "Update schedule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateScheduleRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated schedule",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Schedule" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      },
+      "delete": {
+        "tags": ["Schedules"],
+        "summary": "Delete schedule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+          }
+        ],
+        "responses": {
+          "204": { "description": "Deleted" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
     }
   },
   "components": {
@@ -205,6 +352,18 @@
             "enum": ["new", "in_progress", "done"],
             "example": "new"
           },
+          "schedule_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "Set when task was created from a schedule rule"
+          },
+          "planned_for_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "example": "2026-04-06"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -214,6 +373,81 @@
             "type": "string",
             "format": "date-time",
             "example": "2026-03-24T00:00:00Z"
+          }
+        }
+      },
+      "CreateScheduleRequest": {
+        "type": "object",
+        "required": ["title", "schedule_type", "start_date"],
+        "properties": {
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": ["new", "in_progress", "done"],
+            "default": "new"
+          },
+          "schedule_type": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "monthly",
+              "specific_dates",
+              "even_days",
+              "odd_days"
+            ]
+          },
+          "every_n_days": { "type": "integer", "minimum": 1 },
+          "day_of_month": { "type": "integer", "minimum": 1, "maximum": 30 },
+          "is_active": { "type": "boolean" },
+          "start_date": { "type": "string", "format": "date", "example": "2026-04-01" },
+          "end_date": { "type": "string", "format": "date", "nullable": true },
+          "specific_dates": {
+            "type": "array",
+            "items": { "type": "string", "format": "date" }
+          }
+        }
+      },
+      "Schedule": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "status": { "type": "string", "enum": ["new", "in_progress", "done"] },
+          "schedule_type": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "monthly",
+              "specific_dates",
+              "even_days",
+              "odd_days"
+            ]
+          },
+          "every_n_days": { "type": "integer", "nullable": true },
+          "day_of_month": { "type": "integer", "nullable": true },
+          "is_active": { "type": "boolean" },
+          "start_date": { "type": "string", "format": "date" },
+          "end_date": { "type": "string", "format": "date", "nullable": true },
+          "last_generated_at": { "type": "string", "format": "date-time", "nullable": true },
+          "specific_dates": {
+            "type": "array",
+            "items": { "type": "string", "format": "date" }
+          },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "GenerateTasksRequest": {
+        "type": "object",
+        "required": ["date"],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-04-06",
+            "description": "Calendar day (UTC date)"
           }
         }
       },
